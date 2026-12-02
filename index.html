@@ -10,6 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
     <!-- Library QR Code Generator (QRCode.js) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Library JSZip untuk Download QR Code Massal dalam format ZIP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <!-- Library QR Code Scanner Kamera HP (HTML5-QRCode) -->
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
     <!-- Lucide Icons -->
@@ -293,6 +295,10 @@
                         <button type="button" onclick="exportGuestsCSV()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-medium px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
                             <i data-lucide="download" class="w-3.5 h-3.5"></i>
                             <span>Ekspor CSV (Excel)</span>
+                        </button>
+                        <button type="button" id="btnBulkDownloadQR" onclick="downloadAllQRCodesZip()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                            <i data-lucide="package-open" class="w-3.5 h-3.5"></i>
+                            <span>Download QR Massal (ZIP)</span>
                         </button>
                     </div>
                 </div>
@@ -1262,9 +1268,15 @@
                     </td>
                     <td class="py-3 px-4 text-xs text-slate-500">${g.waktu}</td>
                     <td class="py-3 px-4 text-right">
-                        <button onclick="viewGuestCard('${g.id}')" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold bg-indigo-50 px-2.5 py-1.5 rounded-lg">
-                            Lihat QR
-                        </button>
+                        <div class="inline-flex items-center justify-end gap-1.5">
+                            <button onclick="downloadSingleQR('${g.id}')" class="text-emerald-700 hover:bg-emerald-100 text-xs font-semibold bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 transition" title="Unduh gambar QR Code tamu ini">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                <span>QR</span>
+                            </button>
+                            <button onclick="viewGuestCard('${g.id}')" class="text-indigo-600 hover:bg-indigo-100 text-xs font-semibold bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 rounded-lg transition">
+                                Kartu
+                            </button>
+                        </div>
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -1274,6 +1286,152 @@
             document.getElementById('statTotal').textContent = guests.length;
             document.getElementById('statPresent').textContent = presentCount;
             document.getElementById('statAbsent').textContent = guests.length - presentCount;
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // FITUR DOWNLOAD QR CODE SATUAN & MASSAL (ZIP)
+        // =========================================================================
+        function generateLabeledQRDataUrl(guest) {
+            return new Promise((resolve, reject) => {
+                const tempDiv = document.createElement('div');
+                tempDiv.style.position = 'fixed';
+                tempDiv.style.left = '-9999px';
+                document.body.appendChild(tempDiv);
+
+                new QRCode(tempDiv, {
+                    text: guest.id,
+                    width: 280,
+                    height: 280,
+                    colorDark: "#0f172a",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+
+                setTimeout(() => {
+                    try {
+                        const qrCanvas = tempDiv.querySelector('canvas');
+                        const qrImg = tempDiv.querySelector('img');
+
+                        // Buat kartu gambar QR rapi lengkap dengan Nama Tamu & ID
+                        const canvas = document.createElement('canvas');
+                        canvas.width = 360;
+                        canvas.height = 440;
+                        const ctx = canvas.getContext('2d');
+
+                        // Latar belakang putih & bingkai halus
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.strokeStyle = '#cbd5e1';
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+                        // Header kategori
+                        ctx.fillStyle = '#4f46e5';
+                        ctx.font = 'bold 13px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText(`UNDANGAN DIGITAL • ${guest.kategori.toUpperCase()}`, canvas.width / 2, 36);
+
+                        // Gambar QR Code di tengah
+                        const sourceEl = qrCanvas || qrImg;
+                        if (sourceEl) {
+                            ctx.drawImage(sourceEl, 40, 52, 280, 280);
+                        }
+
+                        // ID QR Code
+                        ctx.fillStyle = '#0f172a';
+                        ctx.font = 'bold 18px monospace';
+                        ctx.fillText(guest.id, canvas.width / 2, 362);
+
+                        // Nama Tamu (otomatis mengecil jika nama sangat panjang)
+                        ctx.fillStyle = '#1e293b';
+                        let fontSize = 17;
+                        ctx.font = `bold ${fontSize}px sans-serif`;
+                        while (ctx.measureText(guest.nama).width > 315 && fontSize > 11) {
+                            fontSize--;
+                            ctx.font = `bold ${fontSize}px sans-serif`;
+                        }
+                        ctx.fillText(guest.nama, canvas.width / 2, 395);
+
+                        const dataUrl = canvas.toDataURL('image/png');
+                        document.body.removeChild(tempDiv);
+                        resolve(dataUrl);
+                    } catch (err) {
+                        if (tempDiv.parentNode) document.body.removeChild(tempDiv);
+                        reject(err);
+                    }
+                }, 40);
+            });
+        }
+
+        function sanitizeFileName(name) {
+            return name.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().replace(/\s+/g, '_');
+        }
+
+        async function downloadSingleQR(guestId) {
+            const guest = guests.find(g => g.id === guestId);
+            if (!guest) return;
+
+            try {
+                const dataUrl = await generateLabeledQRDataUrl(guest);
+                const a = document.createElement('a');
+                a.href = dataUrl;
+                a.download = `${guest.id}_${sanitizeFileName(guest.nama)}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast(`QR Code untuk "${guest.nama}" berhasil diunduh!`, 'success');
+            } catch (err) {
+                showToast('Gagal membuat gambar QR Code.', 'error');
+            }
+        }
+
+        async function downloadAllQRCodesZip() {
+            if (guests.length === 0) {
+                showToast('Daftar tamu masih kosong.', 'warning');
+                return;
+            }
+            if (typeof JSZip === 'undefined') {
+                showToast('Library ZIP sedang dimuat, silakan coba beberapa detik lagi.', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btnBulkDownloadQR');
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Memproses (${guests.length} QR)...</span>`;
+            lucide.createIcons();
+
+            try {
+                const zip = new JSZip();
+                const folder = zip.folder("QR_Code_Tamu_Undangan");
+
+                for (let i = 0; i < guests.length; i++) {
+                    const g = guests[i];
+                    const dataUrl = await generateLabeledQRDataUrl(g);
+                    const base64Data = dataUrl.split(',')[1];
+                    const fileName = `${g.id}_${sanitizeFileName(g.nama)}.png`;
+                    folder.file(fileName, base64Data, { base64: true });
+                }
+
+                const zipBlob = await zip.generateAsync({ type: "blob" });
+                const url = URL.createObjectURL(zipBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `QR_Code_Semua_Tamu_${new Date().toISOString().slice(0, 10)}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showToast(`Berhasil mengunduh ${guests.length} QR Code dalam 1 file ZIP!`, 'success');
+            } catch (err) {
+                showToast('Terjadi kesalahan saat mengemas QR Code massal.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                lucide.createIcons();
+            }
         }
 
         function viewGuestCard(guestId) {
