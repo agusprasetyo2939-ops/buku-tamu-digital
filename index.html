@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buku Tamu Digital & E-Invitation</title>
+    <!-- Tailwind CSS untuk Desain Modern & Responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Playfair Display untuk kesan elegan -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    <!-- Library QR Code Generator (QRCode.js) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Library QR Code Scanner Kamera HP (HTML5-QRCode) -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .font-serif-elegant { font-family: 'Playfair Display', serif; }
+        /* Animasi halus untuk notifikasi */
+        @keyframes slideDown {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-down { animation: slideDown 0.3s ease-out forwards; }
+        /* Styling khusus area scanner agar rapi di HP */
+        #reader video { border-radius: 0.75rem; object-fit: cover; }
+        #reader { border: none !important; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Navbar / Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="qr-code" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg text-slate-900 leading-tight">Buku Tamu Digital</h1>
+                    <p class="text-xs text-slate-500">E-Invitation & QR Check-In System</p>
+                </div>
+            </div>
+            <!-- Status Koneksi Google Sheets -->
+            <div id="syncStatusBadge" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                <span>Mode Lokal (Demo)</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigasi Tab Utama -->
+    <nav class="bg-white border-b border-slate-200 sticky top-[61px] z-20">
+        <div class="max-w-4xl mx-auto px-2 flex overflow-x-auto no-scrollbar">
+            <button onclick="switchTab('scanner')" id="tab-scanner" class="tab-btn flex-1 py-3 px-4 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 flex items-center justify-center gap-2 whitespace-nowrap transition-colors">
+                <i data-lucide="scan-line" class="w-4 h-4"></i>
+                <span>1. Scan QR (Petugas)</span>
+            </button>
+            <button onclick="switchTab('invitation')" id="tab-invitation" class="tab-btn flex-1 py-3 px-4 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 flex items-center justify-center gap-2 whitespace-nowrap transition-colors">
+                <i data-lucide="mail-open" class="w-4 h-4"></i>
+                <span>2. Kartu Undangan</span>
+            </button>
+            <button onclick="switchTab('guests')" id="tab-guests" class="tab-btn flex-1 py-3 px-4 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 flex items-center justify-center gap-2 whitespace-nowrap transition-colors">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                <span>3. Daftar Tamu</span>
+            </button>
+            <button onclick="switchTab('setup')" id="tab-setup" class="tab-btn flex-1 py-3 px-4 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 flex items-center justify-center gap-2 whitespace-nowrap transition-colors">
+                <i data-lucide="database" class="w-4 h-4"></i>
+                <span>4. Setup Google Sheets</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Area Konten Utama -->
+    <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6">
+
+        <!-- Toast Notifikasi -->
+        <div id="toastContainer" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+        <!-- ===================================================================== -->
+        <!-- TAB 1: PEMINDAI QR CODE (UNTUK PETUGAS PENERIMA TAMU DI HP ANDROID)   -->
+        <!-- ===================================================================== -->
+        <section id="view-scanner" class="space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Pemindai QR Code Tamu</h2>
+                        <p class="text-sm text-slate-500">Arahkan kamera HP Android ke QR Code pada undangan tamu.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <select id="cameraSelector" class="hidden bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <!-- Diisi otomatis jika terdeteksi lebih dari 1 kamera -->
+                        </select>
+                        <button id="btnStartScan" onclick="startScanner()" class="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                            <i data-lucide="camera" class="w-4 h-4"></i>
+                            <span>Buka Kamera</span>
+                        </button>
+                        <button id="btnStopScan" onclick="stopScanner()" class="hidden flex-1 sm:flex-none bg-rose-100 hover:bg-rose-200 text-rose-700 font-medium px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition">
+                            <i data-lucide="camera-off" class="w-4 h-4"></i>
+                            <span>Tutup Kamera</span>
+                        </button>
+                        <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3.5 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition" title="Scan QR dari file foto/galeri">
+                            <i data-lucide="image" class="w-4 h-4"></i>
+                            <span class="hidden sm:inline">Scan Foto QR</span>
+                            <input type="file" id="qrImageFile" accept="image/*" onchange="scanFromImageFile(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Peringatan Konteks Keamanan HTTPS / Iframe -->
+                <div id="cameraErrorAlert" class="hidden mb-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3.5 text-xs space-y-1">
+                    <p class="font-bold flex items-center gap-1.5"><i data-lucide="alert-circle" class="w-4 h-4 text-rose-600"></i> <span id="cameraErrorTitle">Kamera Tidak Dapat Diakses</span></p>
+                    <p id="cameraErrorDesc" class="text-rose-700 leading-relaxed"></p>
+                </div>
+
+                <!-- Area Viewport Kamera Scanner -->
+                <div class="relative bg-slate-900 rounded-2xl overflow-hidden min-h-[280px] flex flex-col items-center justify-center border-2 border-dashed border-slate-300">
+                    <div id="reader" class="w-full max-w-md mx-auto"></div>
+                    <div id="scannerPlaceholder" class="text-center p-6 text-slate-400">
+                        <i data-lucide="qr-code" class="w-12 h-12 mx-auto mb-3 opacity-50"></i>
+                        <p class="text-sm font-medium text-slate-300">Kamera Belum Aktif</p>
+                        <p class="text-xs mt-1">Klik tombol "Buka Kamera" di atas untuk mulai memindai.</p>
+                    </div>
+                </div>
+
+                <!-- Hasil Pemindaian (Muncul Otomatis Saat QR Terbaca) -->
+                <div id="scanResultCard" class="hidden mt-6 rounded-2xl p-5 border-2 animate-slide-down">
+                    <!-- Diisi secara dinamis oleh JavaScript -->
+                </div>
+
+                <!-- Simulasi Scan Manual (Untuk testing jika tidak ada kamera / di laptop) -->
+                <div class="mt-6 pt-5 border-t border-slate-100">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Simulasi Scan Manual (Testing Tanpa Kamera)</p>
+                    <div class="flex gap-2">
+                        <input type="text" id="manualQrInput" placeholder="Masukkan ID Tamu (misal: TAMU-001)" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button onclick="handleManualScan()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-medium transition">
+                            Cek ID
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- TAB 2: KARTU UNDANGAN PERSONAL & QR CODE UNIK                         -->
+        <!-- ===================================================================== -->
+        <section id="view-invitation" class="hidden space-y-6">
+            <!-- Kontrol Pilih Tamu & Tombol Edit Desain -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <label class="block text-sm font-semibold text-slate-700">Pilih Nama Tamu untuk Menampilkan Kartu Undangan:</label>
+                    <button type="button" onclick="toggleCardEditor()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold px-3.5 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="palette" class="w-4 h-4"></i>
+                        <span id="btnEditCardText">Edit Teks & Upload Desain Kartu</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <select id="guestSelector" onchange="renderInvitationCard()" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <!-- Diisi oleh JS -->
+                    </select>
+                    <button onclick="copyInviteLink()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition">
+                        <i data-lucide="share-2" class="w-4 h-4"></i>
+                        <span>Salin Link Tamu</span>
+                    </button>
+                </div>
+
+                <!-- Panel Kustomisasi Teks & Upload Background Kartu Undangan -->
+                <div id="cardEditorPanel" class="hidden pt-4 border-t border-slate-200 space-y-4 animate-slide-down">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                            <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
+                            <span>Kustomisasi Konten & Model Kartu Undangan</span>
+                        </h4>
+                        <button type="button" onclick="resetCardDesign()" class="text-xs text-rose-600 hover:underline font-medium">Reset ke Default</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Sub-Judul / Jenis Acara</label>
+                            <input type="text" id="editSubtitle" oninput="livePreviewCardDesign()" placeholder="The Wedding Celebration of" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Judul Utama / Nama Mempelai</label>
+                            <input type="text" id="editTitle" oninput="livePreviewCardDesign()" placeholder="Rama & Shinta" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Tanggal & Waktu Acara</label>
+                            <input type="text" id="editDateTime" oninput="livePreviewCardDesign()" placeholder="Sabtu, 12 Desember 2026 • Pukul 19.00 WITA" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Lokasi / Tempat Acara</label>
+                            <input type="text" id="editLocation" oninput="livePreviewCardDesign()" placeholder="Grand Ballroom Hotel Mulia" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block font-semibold text-slate-700 mb-1">Catatan / Instruksi Bawah Kartu</label>
+                            <input type="text" id="editFooterNote" oninput="livePreviewCardDesign()" placeholder="Tunjukkan QR Code ini kepada petugas penerima tamu saat memasuki area acara." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <!-- Upload Model / Background Gambar Kartu & Tema Warna -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div class="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-3 space-y-2">
+                            <label class="block text-xs font-bold text-slate-700">Upload Model / Background Kartu (Gambar)</label>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label class="cursor-pointer bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition">
+                                    <i data-lucide="image-plus" class="w-3.5 h-3.5 text-indigo-600"></i>
+                                    <span>Pilih Gambar Desain</span>
+                                    <input type="file" id="cardBgUpload" accept="image/*" onchange="handleCardBgUpload(event)" class="hidden">
+                                </label>
+                                <button type="button" id="btnRemoveBg" onclick="removeCardBgImage()" class="hidden text-xs text-rose-600 hover:underline font-medium">
+                                    Hapus Gambar
+                                </button>
+                            </div>
+                            <p class="text-[11px] text-slate-400">Gunakan gambar vertikal (rasio 3:4 atau 9:16) agar pas di layar HP tamu.</p>
+                        </div>
+
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                            <label class="block text-xs font-bold text-slate-700">Atau Pilih Tema Warna Kartu</label>
+                            <div class="grid grid-cols-2 gap-1.5 text-xs">
+                                <button type="button" onclick="selectCardTheme('navy')" class="px-2.5 py-1.5 rounded-lg bg-indigo-950 text-amber-300 font-medium border border-indigo-700 text-left">● Royal Navy</button>
+                                <button type="button" onclick="selectCardTheme('emerald')" class="px-2.5 py-1.5 rounded-lg bg-emerald-950 text-amber-200 font-medium border border-emerald-700 text-left">● Emerald Gold</button>
+                                <button type="button" onclick="selectCardTheme('burgundy')" class="px-2.5 py-1.5 rounded-lg bg-rose-950 text-rose-200 font-medium border border-rose-800 text-left">● Burgundy Rose</button>
+                                <button type="button" onclick="selectCardTheme('ivory')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-slate-900 font-medium border border-amber-300 text-left">● Classic Ivory</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end pt-1">
+                        <button type="button" onclick="saveCardDesign()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            <span>Simpan Desain Kartu</span>
+                        </button>
+                    </div>
+                </div>
+
+                <p class="text-xs text-slate-500">Tips: Anda bisa membagikan link khusus tiap tamu sehingga saat dibuka di HP tamu, nama dan QR Code mereka langsung muncul.</p>
+            </div>
+
+            <!-- Desain Kartu Undangan Digital Personal -->
+            <div id="invitationCard" class="max-w-md mx-auto bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl shadow-xl overflow-hidden border border-indigo-500/30 relative bg-cover bg-center transition-all duration-300">
+                <!-- Overlay gelap transparan (aktif saat memakai gambar background kustom agar teks & QR tetap jelas) -->
+                <div id="cardBgOverlay" class="hidden absolute inset-0 bg-slate-950/65 backdrop-blur-[1px]"></div>
+
+                <!-- Ornamen Dekoratif -->
+                <div id="cardTopAccent" class="relative z-10 w-full h-2 bg-gradient-to-r from-amber-300 via-yellow-500 to-amber-300"></div>
+                
+                <div class="relative z-10 p-8 text-center space-y-6">
+                    <div class="space-y-1">
+                        <p id="cardDisplaySubtitle" class="text-xs uppercase tracking-[0.25em] text-amber-300 font-semibold">The Wedding Celebration of</p>
+                        <h3 id="cardDisplayTitle" class="font-serif-elegant text-3xl sm:text-4xl pt-1">Rama & Shinta</h3>
+                        <p id="cardDisplayDateTime" class="text-xs opacity-90 pt-1">Sabtu, 12 Desember 2026 • Pukul 19.00 WITA</p>
+                        <p id="cardDisplayLocation" class="text-xs font-medium opacity-80">Grand Ballroom Hotel Mulia</p>
+                    </div>
+
+                    <div id="cardGuestBox" class="border-y border-white/15 py-4 space-y-1">
+                        <p class="text-xs opacity-85">Kepada Yth. Bapak/Ibu/Saudara/i:</p>
+                        <h4 id="cardGuestName" class="text-xl sm:text-2xl font-bold text-amber-300 tracking-wide">Budi Santoso</h4>
+                        <p id="cardGuestCategory" class="inline-block text-[11px] uppercase tracking-wider bg-white/10 px-3 py-0.5 rounded-full mt-1">Tamu VIP</p>
+                    </div>
+
+                    <!-- Kotak QR Code Unik -->
+                    <div class="bg-white p-4 rounded-2xl inline-block shadow-lg mx-auto">
+                        <div id="qrcodeContainer" class="flex items-center justify-center"></div>
+                        <p id="cardGuestId" class="text-slate-800 font-mono font-bold text-xs mt-2 tracking-widest">TAMU-001</p>
+                    </div>
+
+                    <div class="space-y-2 text-xs opacity-90">
+                        <p id="cardDisplayFooter">Tunjukkan QR Code ini kepada petugas penerima tamu saat memasuki area acara.</p>
+                        <div id="cardAttendanceStatus" class="pt-1">
+                            <!-- Status kehadiran badge -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- TAB 3: KELOLA DAFTAR TAMU & STATUS KEHADIRAN                          -->
+        <!-- ===================================================================== -->
+        <section id="view-guests" class="hidden space-y-6">
+            <!-- Form Tambah Tamu Baru & Impor/Ekspor Massal -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 class="text-base font-bold text-slate-900">Tambah & Kelola Daftar Tamu</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="toggleBulkModal(true)" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                            <span>Impor Massal (CSV / Teks)</span>
+                        </button>
+                        <button type="button" onclick="exportGuestsCSV()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-medium px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span>Ekspor CSV (Excel)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <form onsubmit="addNewGuest(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input type="text" id="newGuestName" required placeholder="Nama Lengkap Tamu..." class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <select id="newGuestCategory" class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="Reguler">Kategori: Reguler</option>
+                        <option value="VIP">Kategori: VIP</option>
+                        <option value="Keluarga">Kategori: Keluarga</option>
+                    </select>
+                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span>Tambah & Buat QR</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Modal Impor Massal Tamu -->
+            <div id="bulkImportModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+                <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-slide-down">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                            <i data-lucide="users" class="w-5 h-5 text-indigo-600"></i>
+                            <span>Impor Nama Tamu Secara Massal</span>
+                        </h3>
+                        <button onclick="toggleBulkModal(false)" class="text-slate-400 hover:text-slate-600 p-1">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+
+                    <!-- Unggah File CSV -->
+                    <div class="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-3.5 text-center space-y-2">
+                        <p class="text-xs font-medium text-slate-700">Pilih File CSV (.csv) dari Excel / Google Sheets:</p>
+                        <div class="flex items-center justify-center gap-2">
+                            <label class="cursor-pointer bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-2xs transition">
+                                Pilih File CSV
+                                <input type="file" id="csvFileInput" accept=".csv,.txt" onchange="handleCSVFileUpload(event)" class="hidden">
+                            </label>
+                            <button type="button" onclick="downloadTemplateCSV()" class="text-xs text-indigo-600 hover:underline font-medium">
+                                Unduh Contoh Template CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Atau Tempel Daftar Nama Langsung -->
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">Atau Tempel Daftar Nama (Satu nama per baris):</label>
+                        <textarea id="bulkNamesTextarea" rows="5" placeholder="Contoh:&#10;Bapak Ahmad Yani, VIP&#10;Ibu Ratna Sari, Keluarga&#10;Dimas Anggara" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        <p class="text-[11px] text-slate-400">Format: <b>Nama Tamu</b> atau <b>Nama Tamu, Kategori</b> (VIP/Keluarga/Reguler). Jika kategori dikosongkan otomatis menjadi Reguler.</p>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-2">
+                        <button type="button" onclick="toggleBulkModal(false)" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">Batal</button>
+                        <button type="button" onclick="processBulkImport()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+                            <i data-lucide="check" class="w-4 h-4"></i>
+                            <span>Proses & Buat QR Massal</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Statistik Ringkas -->
+            <div class="grid grid-cols-3 gap-3">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 text-center">
+                    <p class="text-xs text-slate-500 font-medium">Total Undangan</p>
+                    <p id="statTotal" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+                </div>
+                <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 text-center">
+                    <p class="text-xs text-emerald-700 font-medium">Sudah Hadir</p>
+                    <p id="statPresent" class="text-2xl font-bold text-emerald-700 mt-1">0</p>
+                </div>
+                <div class="bg-slate-100 p-4 rounded-2xl border border-slate-200 text-center">
+                    <p class="text-xs text-slate-600 font-medium">Belum Hadir</p>
+                    <p id="statAbsent" class="text-2xl font-bold text-slate-700 mt-1">0</p>
+                </div>
+            </div>
+
+            <!-- Tabel Daftar Tamu -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-800 text-sm">Daftar Tamu & Status Check-in</h3>
+                    <button onclick="resetDemoData()" class="text-xs text-rose-600 hover:underline font-medium">Reset Status Demo</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                                <th class="py-3 px-4">ID QR</th>
+                                <th class="py-3 px-4">Nama Tamu</th>
+                                <th class="py-3 px-4">Status</th>
+                                <th class="py-3 px-4">Waktu Scan</th>
+                                <th class="py-3 px-4 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="guestTableBody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Diisi oleh JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- TAB 4: INTEGRASI GOOGLE SHEETS (APPS SCRIPT)                          -->
+        <!-- ===================================================================== -->
+        <section id="view-setup" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Hubungkan ke Google Sheets</h2>
+                    <p class="text-sm text-slate-600 mt-1">Agar status kehadiran tercatat otomatis ke Google Sheets secara real-time, ikuti 4 langkah mudah berikut:</p>
+                </div>
+
+                <!-- Input URL Web App Google Apps Script -->
+                <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 space-y-3">
+                    <label class="block text-sm font-bold text-indigo-950">Masukkan URL Web App Google Apps Script Anda:</label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="flex-1 bg-white border border-indigo-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button onclick="saveGasUrl()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-5 py-2.5 rounded-xl text-sm transition whitespace-nowrap">
+                            Simpan & Hubungkan
+                        </button>
+                    </div>
+                    <p class="text-xs text-indigo-700">Jika dikosongkan, aplikasi berjalan dalam <b>Mode Lokal</b> (data tersimpan di memori browser HP/laptop ini).</p>
+                </div>
+
+                <!-- Panduan Langkah Demi Langkah -->
+                <div class="space-y-4 text-sm text-slate-700">
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <h4 class="font-bold text-slate-900">Langkah 1: Siapkan Google Sheets</h4>
+                        <p>Buat Google Spreadsheet baru. Pada baris pertama (Header), buat kolom berikut pada <b>Sheet1</b>:</p>
+                        <div class="grid grid-cols-5 gap-1 text-center font-mono text-xs bg-white p-2 rounded border border-slate-200">
+                            <div class="bg-slate-100 p-1 rounded font-bold">A: ID</div>
+                            <div class="bg-slate-100 p-1 rounded font-bold">B: Nama</div>
+                            <div class="bg-slate-100 p-1 rounded font-bold">C: Kategori</div>
+                            <div class="bg-slate-100 p-1 rounded font-bold">D: Status</div>
+                            <div class="bg-slate-100 p-1 rounded font-bold">E: Waktu</div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h4 class="font-bold text-slate-900">Langkah 2: Salin Kode Google Apps Script</h4>
+                            <button onclick="copyAppsScript()" class="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg hover:bg-slate-700 flex items-center gap-1.5">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                <span>Salin Kode</span>
+                            </button>
+                        </div>
+                        <p class="text-xs text-slate-600">Di Google Sheets, klik menu <b>Ekstensi (Extensions) &gt; Apps Script</b>, hapus semua kode yang ada, lalu tempel kode di bawah ini:</p>
+                        <pre id="appsScriptCode" class="bg-slate-900 text-emerald-400 p-3.5 rounded-xl text-xs overflow-x-auto font-mono leading-relaxed">function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Sheet1");
+  var data = JSON.parse(e.postData.contents);
+  var rows = sheet.getDataRange().getValues();
+  
+  // Cek apakah ID tamu sudah ada di spreadsheet
+  for (var i = 1; i < rows.length; i++) {
+    if (rows[i][0] == data.id) {
+      // Fitur 6: Cegah QR digunakan dua kali
+      if (rows[i][3] === "Hadir") {
+        return ContentService.createTextOutput(JSON.stringify({
+          status: "ALREADY_USED",
+          nama: rows[i][1],
+          waktu: rows[i][4]
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      // Update status menjadi Hadir & catat waktu
+      sheet.getRange(i + 1, 4).setValue("Hadir");
+      sheet.getRange(i + 1, 5).setValue(data.waktu);
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "SUCCESS",
+        nama: rows[i][1]
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+  
+  // Jika ID baru dari aplikasi, tambahkan sebagai baris baru
+  sheet.appendRow([data.id, data.nama, data.kategori, "Hadir", data.waktu]);
+  return ContentService.createTextOutput(JSON.stringify({
+    status: "SUCCESS",
+    nama: data.nama
+  })).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+                    </div>
+
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                        <h4 class="font-bold text-slate-900">Langkah 3: Deploy sebagai Web App</h4>
+                        <ol class="list-decimal list-inside space-y-1 text-xs text-slate-600">
+                            <li>Klik tombol biru <b>Terapkan (Deploy) &gt; Deployment baru</b> di kanan atas Apps Script.</li>
+                            <li>Pilih jenis: <b>Aplikasi Web (Web App)</b>.</li>
+                            <li>Pada bagian <i>Yang memiliki akses (Who has access)</i>, pilih <b>Siapa saja (Anyone)</b>.</li>
+                            <li>Klik <b>Terapkan</b>, izinkan akses, lalu salin <b>URL Aplikasi Web</b> dan tempelkan pada kolom di atas.</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">
+        Sistem Buku Tamu Digital QR Code • Siap digunakan di Android & Desktop
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- LOGIKA JAVASCRIPT APLIKASI                                            -->
+    <!-- ===================================================================== -->
+    <script>
+        // Inisialisasi ikon Lucide
+        lucide.createIcons();
+
+        // Data Awal Tamu (Default jika localStorage kosong)
+        const defaultGuests = [
+            { id: "TAMU-001", nama: "Budi Santoso, S.Kom", kategori: "VIP", status: "Belum Hadir", waktu: "-" },
+            { id: "TAMU-002", nama: "Siti Aminah & Keluarga", kategori: "Keluarga", status: "Belum Hadir", waktu: "-" },
+            { id: "TAMU-003", nama: "Dr. Hendra Wijaya", kategori: "VIP", status: "Belum Hadir", waktu: "-" },
+            { id: "TAMU-004", nama: "Anisa Rahmawati", kategori: "Reguler", status: "Belum Hadir", waktu: "-" }
+        ];
+
+        // State Aplikasi
+        let guests = JSON.parse(localStorage.getItem('digital_guestbook_data')) || defaultGuests;
+        let gasWebAppUrl = localStorage.getItem('digital_guestbook_gas_url') || "";
+        
+        // State Kustomisasi Desain Kartu Undangan
+        const defaultCardDesign = {
+            subtitle: "The Wedding Celebration of",
+            title: "Rama & Shinta",
+            dateTime: "Sabtu, 12 Desember 2026 • Pukul 19.00 WITA",
+            location: "Grand Ballroom Hotel Mulia",
+            footerNote: "Tunjukkan QR Code ini kepada petugas penerima tamu saat memasuki area acara.",
+            theme: "navy",
+            bgImage: ""
+        };
+        let cardDesign = JSON.parse(localStorage.getItem('digital_guestbook_card_design')) || { ...defaultCardDesign };
+
+        let html5QrcodeScanner = null;
+        let isScanning = false;
+        let lastScannedCode = "";
+        let lastScanTime = 0;
+
+        // Jalankan saat halaman selesai dimuat
+        window.addEventListener('DOMContentLoaded', () => {
+            // Cek apakah ada parameter URL ?guest=TAMU-001 (Untuk link undangan personal)
+            const urlParams = new URLSearchParams(window.location.search);
+            const guestParam = urlParams.get('guest');
+
+            updateSyncBadge();
+            document.getElementById('gasUrlInput').value = gasWebAppUrl;
+            initCardEditorInputs();
+            refreshGuestDropdown();
+            renderGuestTable();
+
+            if (guestParam) {
+                const found = guests.find(g => g.id.toUpperCase() === guestParam.toUpperCase());
+                if (found) {
+                    document.getElementById('guestSelector').value = found.id;
+                    switchTab('invitation');
+                }
+            }
+            renderInvitationCard();
+        });
+
+        // Navigasi Antar Tab
+        function switchTab(tabName) {
+            // Hentikan kamera jika pindah keluar dari tab scanner
+            if (tabName !== 'scanner' && isScanning) {
+                stopScanner();
+            }
+
+            // Sembunyikan semua section konten
+            ['scanner', 'invitation', 'guests', 'setup'].forEach(name => {
+                const viewEl = document.getElementById(`view-${name}`);
+                const tabEl = document.getElementById(`tab-${name}`);
+                if (viewEl) viewEl.classList.add('hidden');
+                if (tabEl) {
+                    tabEl.classList.remove('border-indigo-600', 'text-indigo-600', 'font-semibold');
+                    tabEl.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+                }
+            });
+
+            // Tampilkan tab yang dipilih
+            const activeView = document.getElementById(`view-${tabName}`);
+            const activeTab = document.getElementById(`tab-${tabName}`);
+            if (activeView) activeView.classList.remove('hidden');
+            if (activeTab) {
+                activeTab.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+                activeTab.classList.add('border-indigo-600', 'text-indigo-600', 'font-semibold');
+            }
+
+            if (tabName === 'invitation') renderInvitationCard();
+            if (tabName === 'guests') renderGuestTable();
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // FITUR 1 & 2: KARTU UNDANGAN PERSONAL, EDIT DESAIN & QR CODE UNIK
+        // =========================================================================
+        function initCardEditorInputs() {
+            document.getElementById('editSubtitle').value = cardDesign.subtitle;
+            document.getElementById('editTitle').value = cardDesign.title;
+            document.getElementById('editDateTime').value = cardDesign.dateTime;
+            document.getElementById('editLocation').value = cardDesign.location;
+            document.getElementById('editFooterNote').value = cardDesign.footerNote;
+            if (cardDesign.bgImage) {
+                document.getElementById('btnRemoveBg').classList.remove('hidden');
+            }
+        }
+
+        function toggleCardEditor() {
+            const panel = document.getElementById('cardEditorPanel');
+            panel.classList.toggle('hidden');
+            lucide.createIcons();
+        }
+
+        function livePreviewCardDesign() {
+            cardDesign.subtitle = document.getElementById('editSubtitle').value;
+            cardDesign.title = document.getElementById('editTitle').value;
+            cardDesign.dateTime = document.getElementById('editDateTime').value;
+            cardDesign.location = document.getElementById('editLocation').value;
+            cardDesign.footerNote = document.getElementById('editFooterNote').value;
+            applyCardDesignVisuals();
+        }
+
+        function selectCardTheme(themeName) {
+            cardDesign.theme = themeName;
+            cardDesign.bgImage = "";
+            document.getElementById('btnRemoveBg').classList.add('hidden');
+            applyCardDesignVisuals();
+        }
+
+        function handleCardBgUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Kompres gambar menggunakan canvas agar ringan disimpan di localStorage
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const maxW = 900;
+                    const scale = img.width > maxW ? maxW / img.width : 1;
+                    canvas.width = img.width * scale;
+                    canvas.height = img.height * scale;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                    cardDesign.bgImage = canvas.toDataURL('image/jpeg', 0.82);
+                    document.getElementById('btnRemoveBg').classList.remove('hidden');
+                    applyCardDesignVisuals();
+                    showToast('Model kartu undangan berhasil dimuat!', 'success');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function removeCardBgImage() {
+            cardDesign.bgImage = "";
+            document.getElementById('btnRemoveBg').classList.add('hidden');
+            applyCardDesignVisuals();
+            showToast('Gambar latar dihapus, kembali ke tema warna.', 'success');
+        }
+
+        function saveCardDesign() {
+            try {
+                localStorage.setItem('digital_guestbook_card_design', JSON.stringify(cardDesign));
+                showToast('Pengaturan & desain kartu undangan disimpan!', 'success');
+                document.getElementById('cardEditorPanel').classList.add('hidden');
+            } catch (e) {
+                showToast('Ukuran gambar terlalu besar untuk memori browser, gunakan gambar lebih kecil.', 'error');
+            }
+        }
+
+        function resetCardDesign() {
+            cardDesign = { ...defaultCardDesign };
+            localStorage.removeItem('digital_guestbook_card_design');
+            initCardEditorInputs();
+            document.getElementById('btnRemoveBg').classList.add('hidden');
+            applyCardDesignVisuals();
+            showToast('Desain kartu dikembalikan ke pengaturan awal.', 'success');
+        }
+
+        function applyCardDesignVisuals() {
+            const card = document.getElementById('invitationCard');
+            const overlay = document.getElementById('cardBgOverlay');
+            const subtitleEl = document.getElementById('cardDisplaySubtitle');
+            const guestNameEl = document.getElementById('cardGuestName');
+            const guestBox = document.getElementById('cardGuestBox');
+            const catBadge = document.getElementById('cardGuestCategory');
+
+            // Update teks acara
+            subtitleEl.textContent = cardDesign.subtitle || "";
+            document.getElementById('cardDisplayTitle').textContent = cardDesign.title || "";
+            document.getElementById('cardDisplayDateTime').textContent = cardDesign.dateTime || "";
+            document.getElementById('cardDisplayLocation').textContent = cardDesign.location || "";
+            document.getElementById('cardDisplayFooter').textContent = cardDesign.footerNote || "";
+
+            // Reset class warna dasar
+            card.className = "max-w-md mx-auto rounded-3xl shadow-xl overflow-hidden border relative bg-cover bg-center transition-all duration-300";
+
+            if (cardDesign.bgImage) {
+                card.style.backgroundImage = `url('${cardDesign.bgImage}')`;
+                card.classList.add('text-white', 'border-white/20');
+                overlay.classList.remove('hidden');
+                subtitleEl.className = "text-xs uppercase tracking-[0.25em] text-amber-300 font-semibold";
+                guestNameEl.className = "text-xl sm:text-2xl font-bold text-amber-300 tracking-wide";
+                guestBox.className = "border-y border-white/20 py-4 space-y-1";
+                catBadge.className = "inline-block text-[11px] uppercase tracking-wider bg-white/15 px-3 py-0.5 rounded-full mt-1";
+            } else {
+                card.style.backgroundImage = "none";
+                overlay.classList.add('hidden');
+
+                if (cardDesign.theme === 'emerald') {
+                    card.classList.add('bg-gradient-to-b', 'from-slate-900', 'via-emerald-950', 'to-slate-900', 'text-white', 'border-emerald-500/30');
+                    subtitleEl.className = "text-xs uppercase tracking-[0.25em] text-amber-300 font-semibold";
+                    guestNameEl.className = "text-xl sm:text-2xl font-bold text-amber-300 tracking-wide";
+                    guestBox.className = "border-y border-white/15 py-4 space-y-1";
+                    catBadge.className = "inline-block text-[11px] uppercase tracking-wider bg-white/10 px-3 py-0.5 rounded-full mt-1";
+                } else if (cardDesign.theme === 'burgundy') {
+                    card.classList.add('bg-gradient-to-b', 'from-stone-950', 'via-rose-950', 'to-stone-950', 'text-white', 'border-rose-500/30');
+                    subtitleEl.className = "text-xs uppercase tracking-[0.25em] text-rose-300 font-semibold";
+                    guestNameEl.className = "text-xl sm:text-2xl font-bold text-amber-200 tracking-wide";
+                    guestBox.className = "border-y border-white/15 py-4 space-y-1";
+                    catBadge.className = "inline-block text-[11px] uppercase tracking-wider bg-white/10 px-3 py-0.5 rounded-full mt-1";
+                } else if (cardDesign.theme === 'ivory') {
+                    card.classList.add('bg-gradient-to-b', 'from-amber-50', 'via-orange-50/70', 'to-amber-100/80', 'text-slate-900', 'border-amber-300');
+                    subtitleEl.className = "text-xs uppercase tracking-[0.25em] text-amber-700 font-semibold";
+                    guestNameEl.className = "text-xl sm:text-2xl font-bold text-indigo-950 tracking-wide";
+                    guestBox.className = "border-y border-amber-300/70 py-4 space-y-1";
+                    catBadge.className = "inline-block text-[11px] uppercase tracking-wider bg-amber-200/70 text-amber-950 px-3 py-0.5 rounded-full mt-1";
+                } else {
+                    // Default Navy
+                    card.classList.add('bg-gradient-to-b', 'from-slate-900', 'via-indigo-950', 'to-slate-900', 'text-white', 'border-indigo-500/30');
+                    subtitleEl.className = "text-xs uppercase tracking-[0.25em] text-amber-300 font-semibold";
+                    guestNameEl.className = "text-xl sm:text-2xl font-bold text-amber-300 tracking-wide";
+                    guestBox.className = "border-y border-white/15 py-4 space-y-1";
+                    catBadge.className = "inline-block text-[11px] uppercase tracking-wider bg-white/10 px-3 py-0.5 rounded-full mt-1";
+                }
+            }
+        }
+
+        function refreshGuestDropdown() {
+            const selector = document.getElementById('guestSelector');
+            const currentVal = selector.value;
+            selector.innerHTML = '';
+            guests.forEach(g => {
+                const opt = document.createElement('option');
+                opt.value = g.id;
+                opt.textContent = `${g.nama} (${g.id})`;
+                selector.appendChild(opt);
+            });
+            if (currentVal && guests.some(g => g.id === currentVal)) {
+                selector.value = currentVal;
+            }
+        }
+
+        function renderInvitationCard() {
+            const selectedId = document.getElementById('guestSelector').value;
+            const guest = guests.find(g => g.id === selectedId) || guests[0];
+            if (!guest) return;
+
+            applyCardDesignVisuals();
+
+            document.getElementById('cardGuestName').textContent = guest.nama;
+            document.getElementById('cardGuestCategory').textContent = `Kategori: ${guest.kategori}`;
+            document.getElementById('cardGuestId').textContent = guest.id;
+
+            // Status kehadiran di kartu
+            const statusEl = document.getElementById('cardAttendanceStatus');
+            const isLightCard = !cardDesign.bgImage && cardDesign.theme === 'ivory';
+            if (guest.status === 'Hadir') {
+                statusEl.innerHTML = isLightCard
+                    ? `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-1 rounded-full text-xs font-medium">✓ Sudah Check-in (${guest.waktu})</span>`
+                    : `<span class="inline-flex items-center gap-1 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-3 py-1 rounded-full text-xs font-medium">✓ Sudah Check-in (${guest.waktu})</span>`;
+            } else {
+                statusEl.innerHTML = isLightCard
+                    ? `<span class="inline-flex items-center gap-1 bg-amber-200/70 text-amber-900 border border-amber-300 px-3 py-1 rounded-full text-xs font-medium">Tiket Aktif • Belum Digunakan</span>`
+                    : `<span class="inline-flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-400/30 px-3 py-1 rounded-full text-xs font-medium">Tiket Aktif • Belum Digunakan</span>`;
+            }
+
+            // Generate QR Code Unik
+            const qrContainer = document.getElementById('qrcodeContainer');
+            qrContainer.innerHTML = ''; // Bersihkan QR sebelumnya
+            new QRCode(qrContainer, {
+                text: guest.id,
+                width: 170,
+                height: 170,
+                colorDark: "#0f172a",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+        }
+
+        function copyInviteLink() {
+            const selectedId = document.getElementById('guestSelector').value;
+            const url = new URL(window.location.href);
+            url.searchParams.set('guest', selectedId);
+            
+            // Gunakan execCommand sesuai standar kompatibilitas iframe
+            const tempInput = document.createElement('input');
+            tempInput.value = url.toString();
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+
+            showToast('Link undangan personal berhasil disalin!', 'success');
+        }
+
+        // =========================================================================
+        // FITUR 3, 4, 5, 6: PEMINDAI QR HP ANDROID, VALIDASI GANDA & GOOGLE SHEETS
+        // =========================================================================
+        async function startScanner() {
+            const placeholder = document.getElementById('scannerPlaceholder');
+            const btnStart = document.getElementById('btnStartScan');
+            const btnStop = document.getElementById('btnStopScan');
+            const errorAlert = document.getElementById('cameraErrorAlert');
+            const cameraSelector = document.getElementById('cameraSelector');
+
+            errorAlert.classList.add('hidden');
+
+            // 1. Cek dukungan browser & konteks aman (HTTPS / localhost)
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showCameraError(
+                    "Browser Tidak Mendukung / Butuh HTTPS",
+                    "Akses kamera membutuhkan koneksi aman (HTTPS) atau localhost, dan tidak boleh dibuka melalui file:// atau iframe yang memblokir izin kamera. Gunakan tombol 'Scan Foto QR' di sebelah kanan sebagai alternatif."
+                );
+                return;
+            }
+
+            placeholder.classList.add('hidden');
+            btnStart.classList.add('hidden');
+            btnStop.classList.remove('hidden');
+
+            try {
+                // Bersihkan instance lama jika masih menggantung
+                if (html5QrcodeScanner) {
+                    try { await html5QrcodeScanner.stop(); } catch (e) {}
+                    html5QrcodeScanner.clear();
+                }
+
+                html5QrcodeScanner = new Html5Qrcode("reader");
+                const config = { fps: 10, qrbox: { width: 220, height: 220 }, aspectRatio: 1.0 };
+
+                // 2. Deteksi daftar kamera perangkat terlebih dahulu agar lebih kompatibel di semua HP & Laptop
+                let selectedCameraId = cameraSelector.value;
+                if (!selectedCameraId) {
+                    const devices = await Html5Qrcode.getCameras();
+                    if (devices && devices.length > 0) {
+                        cameraSelector.innerHTML = '';
+                        devices.forEach((dev, idx) => {
+                            const opt = document.createElement('option');
+                            opt.value = dev.id;
+                            opt.textContent = dev.label || `Kamera ${idx + 1}`;
+                            cameraSelector.appendChild(opt);
+                        });
+                        // Cari kamera belakang (back / environment) jika ada
+                        const backCam = devices.find(d => /back|rear|belakang|environment/i.test(d.label));
+                        selectedCameraId = backCam ? backCam.id : devices[devices.length - 1].id;
+                        cameraSelector.value = selectedCameraId;
+                        if (devices.length > 1) {
+                            cameraSelector.classList.remove('hidden');
+                            cameraSelector.onchange = () => {
+                                if (isScanning) {
+                                    stopScanner().then(() => startScanner());
+                                }
+                            };
+                        }
+                    }
+                }
+
+                // 3. Jalankan kamera (gunakan ID kamera jika terdeteksi, fallback ke facingMode)
+                const cameraConstraint = selectedCameraId ? selectedCameraId : { facingMode: "environment" };
+                await html5QrcodeScanner.start(
+                    cameraConstraint,
+                    config,
+                    (decodedText) => {
+                        const now = Date.now();
+                        if (decodedText === lastScannedCode && (now - lastScanTime) < 3000) {
+                            return;
+                        }
+                        lastScannedCode = decodedText;
+                        lastScanTime = now;
+                        processScannedQR(decodedText.trim());
+                    },
+                    () => {}
+                );
+                isScanning = true;
+            } catch (err) {
+                const errName = err?.name || "";
+                const errMessage = String(err?.message || err || "");
+                const isPermissionDenied = errName === 'NotAllowedError' || /permission denied/i.test(errMessage);
+
+                let msg = "Pastikan Anda menekan 'Izinkan (Allow)' saat browser meminta izin kamera, dan pastikan aplikasi dibuka melalui HTTPS. Anda juga tetap bisa menggunakan fitur 'Scan Foto QR' atau 'Simulasi Scan Manual'.";
+                if (isPermissionDenied) {
+                    msg = "Izin kamera ditolak oleh browser atau dibatasi oleh mode preview/iframe. Untuk mencoba tanpa kamera, gunakan tombol 'Scan Foto QR' atau kolom 'Simulasi Scan Manual' di bawah.";
+                } else if (errName === 'NotFoundError') {
+                    msg = "Perangkat kamera tidak ditemukan pada HP/laptop ini.";
+                }
+                showCameraError("Kamera Tidak Dapat Diakses", msg);
+                showToast('Akses kamera dibatasi. Gunakan Scan Foto QR atau Manual.', 'warning');
+                await stopScanner();
+            }
+        }
+
+        function showCameraError(title, desc) {
+            const errorAlert = document.getElementById('cameraErrorAlert');
+            document.getElementById('cameraErrorTitle').textContent = title;
+            document.getElementById('cameraErrorDesc').textContent = desc;
+            errorAlert.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        async function stopScanner() {
+            if (html5QrcodeScanner && isScanning) {
+                try {
+                    await html5QrcodeScanner.stop();
+                    html5QrcodeScanner.clear();
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+            isScanning = false;
+            document.getElementById('scannerPlaceholder').classList.remove('hidden');
+            document.getElementById('btnStartScan').classList.remove('hidden');
+            document.getElementById('btnStopScan').classList.add('hidden');
+        }
+
+        // Alternatif Scan dari Foto/Gambar QR (Berguna jika kamera live diblokir)
+        async function scanFromImageFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (isScanning) {
+                await stopScanner();
+            }
+
+            const fileScanner = new Html5Qrcode("reader");
+            try {
+                const decodedText = await fileScanner.scanFile(file, true);
+                processScannedQR(decodedText.trim());
+            } catch (err) {
+                showToast('QR Code tidak terbaca dari gambar tersebut.', 'error');
+            } finally {
+                fileScanner.clear();
+                event.target.value = '';
+            }
+        }
+
+        function handleManualScan() {
+            const input = document.getElementById('manualQrInput');
+            if (!input.value.trim()) {
+                showToast('Masukkan ID QR terlebih dahulu.', 'error');
+                return;
+            }
+            processScannedQR(input.value.trim().toUpperCase());
+            input.value = '';
+        }
+
+        // Proses Inti Validasi QR Code
+        async function processScannedQR(qrId) {
+            playBeepSound();
+            const resultCard = document.getElementById('scanResultCard');
+            resultCard.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-500', 'bg-rose-50', 'border-rose-500', 'bg-amber-50', 'border-amber-500');
+
+            // Cari tamu di database lokal
+            const guestIndex = guests.findIndex(g => g.id.toUpperCase() === qrId.toUpperCase());
+
+            // 1. Jika QR Tidak Terdaftar
+            if (guestIndex === -1) {
+                resultCard.classList.add('bg-rose-50', 'border-rose-500');
+                resultCard.innerHTML = `
+                    <div class="flex items-start gap-3.5">
+                        <div class="bg-rose-100 text-rose-600 p-2.5 rounded-xl shrink-0">
+                            <i data-lucide="x-circle" class="w-7 h-7"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-wider text-rose-600">QR Code Tidak Valid</span>
+                            <h3 class="text-lg font-bold text-slate-900 mt-0.5">ID "${qrId}" Tidak Ditemukan</h3>
+                            <p class="text-sm text-slate-600 mt-1">QR Code ini tidak terdaftar dalam daftar tamu undangan.</p>
+                        </div>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            const guest = guests[guestIndex];
+
+            // 2. FITUR 6: Cek apakah QR sudah pernah digunakan sebelumnya!
+            if (guest.status === 'Hadir') {
+                resultCard.classList.add('bg-amber-50', 'border-amber-500');
+                resultCard.innerHTML = `
+                    <div class="flex items-start gap-3.5">
+                        <div class="bg-amber-100 text-amber-600 p-2.5 rounded-xl shrink-0">
+                            <i data-lucide="alert-triangle" class="w-7 h-7"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-wider text-amber-700">DITOLAK • QR SUDAH DIGUNAKAN</span>
+                            <h3 class="text-xl font-bold text-slate-900 mt-0.5">${guest.nama}</h3>
+                            <p class="text-sm text-slate-700 mt-1">Tamu ini <b>sudah tercatat hadir</b> sebelumnya pada pukul <b>${guest.waktu}</b>. Tidak dapat dihitung hadir dua kali.</p>
+                        </div>
+                    </div>
+                `;
+                lucide.createIcons();
+                showToast(`Peringatan: ${guest.nama} sudah pernah scan sebelumnya!`, 'warning');
+                return;
+            }
+
+            // 3. FITUR 4 & 5: QR Valid & Belum Digunakan -> Catat Kehadiran!
+            const now = new Date();
+            const waktuScan = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WITA';
+
+            // Update data lokal
+            guests[guestIndex].status = 'Hadir';
+            guests[guestIndex].waktu = waktuScan;
+            saveGuestsToLocal();
+
+            // Tampilkan Nama Tamu Otomatis di Layar Petugas
+            resultCard.classList.add('bg-emerald-50', 'border-emerald-500');
+            resultCard.innerHTML = `
+                <div class="flex items-start gap-3.5">
+                    <div class="bg-emerald-100 text-emerald-600 p-2.5 rounded-xl shrink-0">
+                        <i data-lucide="check-circle-2" class="w-7 h-7"></i>
+                    </div>
+                    <div class="flex-1">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Check-in Berhasil</span>
+                            <span class="text-xs font-mono bg-emerald-200/70 text-emerald-900 px-2 py-0.5 rounded">${guest.kategori}</span>
+                        </div>
+                        <h3 class="text-2xl font-bold text-slate-900 mt-1">${guest.nama}</h3>
+                        <p class="text-sm text-emerald-800 mt-1">Selamat datang! Kehadiran tercatat pada <b>${waktuScan}</b>.</p>
+                        <p id="sheetSyncInfo" class="text-xs text-slate-500 mt-2 flex items-center gap-1">
+                            ${gasWebAppUrl ? '⏳ Menyinkronkan ke Google Sheets...' : '💾 Tersimpan di database lokal.'}
+                        </p>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+            showToast(`Selamat datang, ${guest.nama}!`, 'success');
+
+            // Kirim data ke Google Sheets jika URL Web App sudah diatur
+            if (gasWebAppUrl) {
+                syncToGoogleSheets(guest);
+            }
+        }
+
+        // Kirim Data Kehadiran ke Google Sheets via Apps Script Web App
+        async function syncToGoogleSheets(guest) {
+            const infoEl = document.getElementById('sheetSyncInfo');
+            try {
+                // Menggunakan mode 'no-cors' atau standard POST ke Google Apps Script
+                const response = await fetch(gasWebAppUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        id: guest.id,
+                        nama: guest.nama,
+                        kategori: guest.kategori,
+                        status: guest.status,
+                        waktu: guest.waktu
+                    })
+                });
+                const result = await response.json();
+                if (infoEl) {
+                    if (result.status === 'ALREADY_USED') {
+                        infoEl.innerHTML = `<span class="text-amber-700 font-semibold">⚠️ Info Sheets: Tamu ini sudah tercatat hadir di Sheets sebelumnya (${result.waktu}).</span>`;
+                    } else {
+                        infoEl.innerHTML = `<span class="text-emerald-700 font-semibold">✅ Terkirim otomatis ke Google Sheets!</span>`;
+                    }
+                }
+            } catch (error) {
+                if (infoEl) {
+                    infoEl.innerHTML = `<span class="text-rose-600">⚠️ Gagal kirim ke Sheets (Cek koneksi/URL), data aman di HP.</span>`;
+                }
+            }
+        }
+
+        // =========================================================================
+        // FITUR KELOLA TAMU & PENGATURAN
+        // =========================================================================
+        function addNewGuest(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('newGuestName');
+            const catInput = document.getElementById('newGuestCategory');
+
+            // Buat ID unik otomatis (misal TAMU-005)
+            const nextNum = guests.length + 1;
+            const newId = `TAMU-${String(nextNum).padStart(3, '0')}`;
+
+            const newGuest = {
+                id: newId,
+                nama: nameInput.value.trim(),
+                kategori: catInput.value,
+                status: 'Belum Hadir',
+                waktu: '-'
+            };
+
+            guests.push(newGuest);
+            saveGuestsToLocal();
+            refreshGuestDropdown();
+            renderGuestTable();
+
+            nameInput.value = '';
+            showToast(`Tamu "${newGuest.nama}" ditambahkan dengan ID ${newId}`, 'success');
+        }
+
+        // =========================================================================
+        // FITUR IMPOR & EKSPOR MASSAL DAFTAR TAMU (CSV / TEKS)
+        // =========================================================================
+        function toggleBulkModal(show) {
+            const modal = document.getElementById('bulkImportModal');
+            if (show) {
+                modal.classList.remove('hidden');
+                lucide.createIcons();
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function downloadTemplateCSV() {
+            const csvContent = "Nama Tamu,Kategori\nBapak Surya Darma,VIP\nIbu Kartika Putri,Keluarga\nRizky Febrian,Reguler\n";
+            triggerCSVDownload(csvContent, "template_daftar_tamu.csv");
+            showToast('Template CSV berhasil diunduh!', 'success');
+        }
+
+        function exportGuestsCSV() {
+            if (guests.length === 0) {
+                showToast('Daftar tamu masih kosong.', 'warning');
+                return;
+            }
+            // Header CSV
+            let csvRows = ["ID QR,Nama Tamu,Kategori,Status Kehadiran,Waktu Scan"];
+            guests.forEach(g => {
+                // Bungkus dengan tanda kutip ganda agar aman jika nama mengandung koma (misal: Budi, S.Kom)
+                const safeName = `"${g.nama.replace(/"/g, '""')}"`;
+                const safeCat = `"${g.kategori.replace(/"/g, '""')}"`;
+                csvRows.push(`${g.id},${safeName},${safeCat},${g.status},"${g.waktu}"`);
+            });
+            triggerCSVDownload(csvRows.join("\n"), `daftar_tamu_undangan_${new Date().toISOString().slice(0,10)}.csv`);
+            showToast(`Berhasil mengekspor ${guests.length} data tamu ke CSV!`, 'success');
+        }
+
+        function triggerCSVDownload(content, filename) {
+            const blob = new Blob(["\uFEFF" + content], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function handleCSVFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                document.getElementById('bulkNamesTextarea').value = text;
+                showToast('File CSV dimuat. Klik "Proses & Buat QR Massal" untuk menyimpan.', 'success');
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function processBulkImport() {
+            const rawText = document.getElementById('bulkNamesTextarea').value.trim();
+            if (!rawText) {
+                showToast('Masukkan daftar nama atau pilih file CSV terlebih dahulu.', 'error');
+                return;
+            }
+
+            const lines = rawText.split(/\r?\n/);
+            let addedCount = 0;
+
+            // Cari nomor urut tertinggi yang sudah ada agar ID tidak bentrok
+            let maxNum = 0;
+            guests.forEach(g => {
+                const match = g.id.match(/TAMU-(\d+)/i);
+                if (match) {
+                    const num = parseInt(match[1], 10);
+                    if (num > maxNum) maxNum = num;
+                }
+            });
+
+            lines.forEach((line, index) => {
+                const cleanLine = line.trim();
+                if (!cleanLine) return;
+
+                // Lewati baris header jika pengguna mengunggah file CSV dengan judul kolom
+                if (index === 0 && /^(nama|name|id)/i.test(cleanLine) && /kategori|status|category/i.test(cleanLine)) {
+                    return;
+                }
+
+                // Pisahkan berdasarkan koma atau titik koma (format Excel Indonesia sering memakai ;)
+                const separator = cleanLine.includes(';') ? ';' : ',';
+                const parts = cleanLine.split(separator).map(p => p.replace(/^"|"$/g, '').trim());
+
+                let nama = parts[0];
+                let kategori = parts[1] || 'Reguler';
+
+                // Jika kolom pertama ternyata adalah ID (misal hasil ekspor ulang: TAMU-001, Budi, VIP)
+                if (/^TAMU-\d+$/i.test(nama) && parts[1]) {
+                    nama = parts[1];
+                    kategori = parts[2] || 'Reguler';
+                }
+
+                if (!nama) return;
+
+                // Normalisasi kategori
+                if (/vip/i.test(kategori)) kategori = 'VIP';
+                else if (/keluarga|family/i.test(kategori)) kategori = 'Keluarga';
+                else kategori = 'Reguler';
+
+                maxNum++;
+                const newId = `TAMU-${String(maxNum).padStart(3, '0')}`;
+
+                guests.push({
+                    id: newId,
+                    nama: nama,
+                    kategori: kategori,
+                    status: 'Belum Hadir',
+                    waktu: '-'
+                });
+                addedCount++;
+            });
+
+            if (addedCount === 0) {
+                showToast('Tidak ada nama valid yang dapat diimpor.', 'warning');
+                return;
+            }
+
+            saveGuestsToLocal();
+            refreshGuestDropdown();
+            renderGuestTable();
+            document.getElementById('bulkNamesTextarea').value = '';
+            toggleBulkModal(false);
+            showToast(`Berhasil mengimpor ${addedCount} tamu dan membuat QR Code unik!`, 'success');
+        }
+
+        function renderGuestTable() {
+            const tbody = document.getElementById('guestTableBody');
+            tbody.innerHTML = '';
+
+            let presentCount = 0;
+
+            guests.forEach(g => {
+                if (g.status === 'Hadir') presentCount++;
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-mono text-xs font-semibold text-slate-600">${g.id}</td>
+                    <td class="py-3 px-4">
+                        <div class="font-semibold text-slate-900">${g.nama}</div>
+                        <div class="text-xs text-slate-400">${g.kategori}</div>
+                    </td>
+                    <td class="py-3 px-4">
+                        ${g.status === 'Hadir' 
+                            ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">Hadir</span>'
+                            : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">Belum Hadir</span>'
+                        }
+                    </td>
+                    <td class="py-3 px-4 text-xs text-slate-500">${g.waktu}</td>
+                    <td class="py-3 px-4 text-right">
+                        <button onclick="viewGuestCard('${g.id}')" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold bg-indigo-50 px-2.5 py-1.5 rounded-lg">
+                            Lihat QR
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Update statistik
+            document.getElementById('statTotal').textContent = guests.length;
+            document.getElementById('statPresent').textContent = presentCount;
+            document.getElementById('statAbsent').textContent = guests.length - presentCount;
+        }
+
+        function viewGuestCard(guestId) {
+            document.getElementById('guestSelector').value = guestId;
+            switchTab('invitation');
+        }
+
+        function saveGuestsToLocal() {
+            localStorage.setItem('digital_guestbook_data', JSON.stringify(guests));
+        }
+
+        function resetDemoData() {
+            guests = guests.map(g => ({ ...g, status: 'Belum Hadir', waktu: '-' }));
+            saveGuestsToLocal();
+            renderGuestTable();
+            document.getElementById('scanResultCard').classList.add('hidden');
+            showToast('Semua status kehadiran direset menjadi Belum Hadir.', 'success');
+        }
+
+        function saveGasUrl() {
+            const url = document.getElementById('gasUrlInput').value.trim();
+            gasWebAppUrl = url;
+            localStorage.setItem('digital_guestbook_gas_url', url);
+            updateSyncBadge();
+            showToast(url ? 'Terhubung ke Google Sheets!' : 'Beralih ke Mode Lokal.', 'success');
+        }
+
+        function updateSyncBadge() {
+            const badge = document.getElementById('syncStatusBadge');
+            if (gasWebAppUrl) {
+                badge.className = 'flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Google Sheets Aktif</span>`;
+            } else {
+                badge.className = 'flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span><span>Mode Lokal (Demo)</span>`;
+            }
+        }
+
+        function copyAppsScript() {
+            const codeText = document.getElementById('appsScriptCode').textContent;
+            const textarea = document.createElement('textarea');
+            textarea.value = codeText;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('Kode Google Apps Script berhasil disalin!', 'success');
+        }
+
+        // Efek suara beep ringan menggunakan Web Audio API (tanpa file eksternal)
+        function playBeepSound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.12);
+            } catch (e) {}
+        }
+
+        // Sistem Notifikasi Toast Modern
+        function showToast(message, type = 'success') {
+            let container = document.getElementById('toastContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'toastContainer';
+                container.className = 'fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none';
+                document.body.appendChild(container);
+            }
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                warning: 'bg-amber-900 text-amber-50 border-amber-400',
+                error: 'bg-rose-900 text-white border-rose-500'
+            };
+
+            toast.className = `${colors[type] || colors.success} border-l-4 px-4 py-3 rounded-xl shadow-lg text-sm font-medium animate-slide-down pointer-events-auto`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
